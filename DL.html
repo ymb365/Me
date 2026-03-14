@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Demon's Logo · 8K Forge</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* smooth custom range & canvas pixel */
+    input[type=range] { -webkit-appearance: none; background: transparent; }
+    input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; background: #333; border-radius: 2px; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%; background: #ffd200; margin-top: -6px; cursor: pointer; border: 2px solid #111; }
+    input[type=range]:focus { outline: none; }
+    input[type=color] { background: transparent; padding: 0; border: 1px solid #333; border-radius: 6px; }
+    canvas { image-rendering: crisp-edges; image-rendering: pixelated; }
+  </style>
+</head>
+<body class="bg-[#0a0a0a] text-white font-sans antialiased overflow-hidden h-screen flex flex-col">
+
+<!-- header -->
+<header class="border-b border-[#1e1e1e] px-6 md:px-8 py-3 flex items-center justify-between bg-black/20 backdrop-blur-sm">
+  <div class="flex items-center gap-3">
+    <span class="text-3xl text-[#ffd200] drop-shadow-lg">✦</span>
+    <div>
+      <div class="text-lg font-bold tracking-[0.2em] text-[#ffd200]">DEMON'S LOGO</div>
+      <div class="text-[10px] text-[#555] tracking-[0.3em] uppercase">8K ABYSS STUDIO</div>
+    </div>
+  </div>
+  <button id="exportBtn" class="flex items-center gap-2 bg-[#ffd200] text-black font-bold px-6 py-2.5 rounded text-sm tracking-widest uppercase hover:bg-[#ffe44d] transition-all shadow-lg shadow-[#ffd200]/20">
+    <span>↓ EXPORT 8K PNG</span>
+  </button>
+</header>
+
+<!-- main -->
+<div class="flex flex-1 overflow-hidden">
+
+  <!-- controls aside -->
+  <aside class="w-80 border-r border-[#1e1e1e] bg-[#0c0c0c] flex flex-col overflow-hidden">
+    <!-- tabs -->
+    <div class="flex border-b border-[#1e1e1e]">
+      <button data-tab="text" class="tab-btn flex-1 py-3 text-xs uppercase tracking-widest font-medium text-[#ffd200] border-b-2 border-[#ffd200]">text</button>
+      <button data-tab="shape" class="tab-btn flex-1 py-3 text-xs uppercase tracking-widest font-medium text-[#555] hover:text-[#888]">shape</button>
+      <button data-tab="colors" class="tab-btn flex-1 py-3 text-xs uppercase tracking-widest font-medium text-[#555] hover:text-[#888]">colors</button>
+      <button data-tab="effects" class="tab-btn flex-1 py-3 text-xs uppercase tracking-widest font-medium text-[#555] hover:text-[#888]">effects</button>
+    </div>
+
+    <!-- panels container -->
+    <div class="flex-1 overflow-y-auto p-5 space-y-5" id="panelContainer"></div>
+  </aside>
+
+  <!-- canvas preview -->
+  <main class="flex-1 flex flex-col items-center justify-center bg-[#111] p-4 gap-3">
+    <div class="relative">
+      <div class="absolute -inset-px rounded-lg bg-gradient-to-br from-[#ffd200] via-[#ff6b00] to-[#ffd200] opacity-20 blur-md"></div>
+      <canvas id="logoCanvas" width="800" height="800" class="relative rounded-lg shadow-2xl w-auto max-h-[75vh] border border-white/5"></canvas>
+    </div>
+    <div class="text-[#333] text-xs tracking-widest uppercase flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-[#ffd200] animate-pulse"></span> preview · 8k render 8192² <span class="w-2 h-2 rounded-full bg-[#ffd200] animate-pulse"></span>
+    </div>
+  </main>
+</div>
+
+<script>
+  (function() {
+    // ----- CONSTANTS -----
+    const FONTS = ["Georgia", "Palatino Linotype", "Garamond", "Baskerville","Courier New", "Lucida Console", "Impact", "Arial Black","Trebuchet MS", "Verdana", "Tahoma", "Century Gothic"];
+    const SHAPES = ["none", "circle", "square", "hexagon", "diamond", "shield", "star"];
+    const GRADIENTS = [
+      { name: "Gold Rush", stops: ["#f7971e", "#ffd200"] },
+      { name: "Midnight", stops: ["#0f0c29", "#302b63", "#24243e"] },
+      { name: "Aurora", stops: ["#00b4db", "#0083b0"] },
+      { name: "Crimson", stops: ["#8b0000", "#ff4444"] },
+      { name: "Forest", stops: ["#134e5e", "#71b280"] },
+      { name: "Candy", stops: ["#f953c6", "#b91d73"] },
+      { name: "Steel", stops: ["#bdc3c7", "#2c3e50"] },
+      { name: "Ember", stops: ["#e44d26", "#f16529"] }
+    ];
+
+    // ----- DEFAULT STATE (DEMON's LOGO twist) -----
+    let config = {
+      text: "DEMON",
+      tagline: "RISE FROM ASHES",
+      font: "Impact",
+      fontSize: 120,
+      letterSpacing: 10,
+      textColor: "#ffffff",
+      useGradientText: false,
+      gradientText: 0,
+      shape: "shield",
+      shapeColor: "#1a1a2e",
+      useGradientShape: true,
+      gradientShape: 1,    // midnight
+      strokeColor: "#ff4444",
+      strokeWidth: 8,
+      bgColor: "#0d0d0d",
+      useGradientBg: false,
+      gradientBg: 6,       // steel
+      icon: "🔥",
+      showIcon: true,
+      iconSize: 80,
+      shadowBlur: 40,
+      shadowColor: "#ff444488",
+      padding: 80,
+      taglineSize: 36,
+      taglineColor: "#cccccc",
+      taglineSpacing: 8,
+    };
+
+    let activeTab = "text";
+    let exporting = false;
+
+    // ----- DOM elements -----
+    const canvas = document.getElementById('logoCanvas');
+    const ctx = canvas.getContext('2d');
+    const panelContainer = document.getElementById('panelContainer');
+    const exportBtn = document.getElementById('exportBtn');
+    const tabButtons = document.querySelectorAll('.tab-btn');
+
+    // ----- helper: update config & redraw -----
+    function updateConfig(key, value) {
+      config[key] = value;
+      drawPreview();
+      renderControls();  // refresh sliders/colors to reflect new values
+    }
+
+    // ----- shape drawing helper (matches react code) -----
+    function drawShape(ctx, shape, cx, cy, r) {
+      switch (shape) {
+        case "circle":
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          break;
+        case "square":
+          // roundRect manually
+          const corner = r * 0.12;
+          ctx.moveTo(cx - r + corner, cy - r);
+          ctx.lineTo(cx + r - corner, cy - r);
+          ctx.quadraticCurveTo(cx + r, cy - r, cx + r, cy - r + corner);
+          ctx.lineTo(cx + r, cy + r - corner);
+          ctx.quadraticCurveTo(cx + r, cy + r, cx + r - corner, cy + r);
+          ctx.lineTo(cx - r + corner, cy + r);
+          ctx.quadraticCurveTo(cx - r, cy + r, cx - r, cy + r - corner);
+          ctx.lineTo(cx - r, cy - r + corner);
+          ctx.quadraticCurveTo(cx - r, cy - r, cx - r + corner, cy - r);
+          break;
+        case "hexagon":
+          for (let i = 0; i < 6; i++) {
+            const a = (Math.PI / 3) * i - Math.PI / 6;
+            i === 0 ? ctx.moveTo(cx + r * Math.cos(a), cy + r * Math.sin(a))
+                    : ctx.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
+          }
+          ctx.closePath();
+          break;
+        case "diamond":
+          ctx.moveTo(cx, cy - r);
+          ctx.lineTo(cx + r * 0.7, cy);
+          ctx.lineTo(cx, cy + r);
+          ctx.lineTo(cx - r * 0.7, cy);
+          ctx.closePath();
+          break;
+        case "shield":
+          ctx.moveTo(cx, cy - r);
+          ctx.lineTo(cx + r * 0.8, cy - r * 0.4);
+          ctx.lineTo(cx + r * 0.8, cy + r * 0.2);
+          ctx.quadraticCurveTo(cx + r * 0.8, cy + r, cx, cy + r);
+          ctx.quadraticCurveTo(cx - r * 0.8, cy + r, cx - r * 0.8, cy + r * 0.2);
+          ctx.lineTo(cx - r * 0.8, cy - r * 0.4);
+          ctx.closePath();
+          break;
+        case "star":
+          for (let i = 0; i < 10; i++) {
+            const a = (Math.PI / 5) * i - Math.PI / 2;
+            const rad = i % 2 === 0 ? r : r * 0.45;
+            i === 0 ? ctx.moveTo(cx + rad * Math.cos(a), cy + rad * Math.sin(a))
+                    : ctx.lineTo(cx + rad * Math.cos(a), cy + rad * Math.sin(a));
+          }
+          ctx.closePath();
+          break;
+        default: break;
+      }
+    }
+
+    // ----- main draw function (scale = 1 for preview, larger for export) -----
+    function draw(canvas, scale = 1) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = w/2, cy = h/2;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0,0,w,h);
+
+      // background
+      if (config.useGradientBg) {
+        const g = GRADIENTS[config.gradientBg];
+        const grad = ctx.createLinearGradient(0,0,w,h);
+        g.stops.forEach((c,i) => grad.addColorStop(i/(g.stops.length-1), c));
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = config.bgColor;
+      }
+      ctx.fillRect(0,0,w,h);
+
+      const shapeSize = Math.min(w,h) * 0.42;
+
+      // shape
+      if (config.shape !== "none") {
+        ctx.save();
+        ctx.shadowBlur = config.shadowBlur * scale;
+        ctx.shadowColor = config.shadowColor;
+
+        let fillStyle;
+        if (config.useGradientShape) {
+          const stops = GRADIENTS[config.gradientShape].stops;
+          const grad = ctx.createLinearGradient(cx-shapeSize, cy-shapeSize, cx+shapeSize, cy+shapeSize);
+          stops.forEach((c,i) => grad.addColorStop(i/(stops.length-1), c));
+          fillStyle = grad;
+        } else {
+          fillStyle = config.shapeColor;
+        }
+
+        ctx.fillStyle = fillStyle;
+        ctx.strokeStyle = config.strokeColor;
+        ctx.lineWidth = config.strokeWidth * scale;
+        ctx.beginPath();
+        drawShape(ctx, config.shape, cx, cy, shapeSize);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // icon
+      if (config.showIcon && config.icon) {
+        ctx.save();
+        ctx.font = `${config.iconSize * scale}px serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = config.textColor;
+        ctx.shadowBlur = 20 * scale;
+        ctx.shadowColor = config.shadowColor;
+        ctx.fillText(config.icon, cx, cy - config.fontSize * scale * 0.55);
+        ctx.restore();
+      }
+
+      // main text
+      ctx.save();
+      ctx.font = `bold ${config.fontSize * scale}px "${config.font}"`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      // letterSpacing via style (limited but ok)
+      ctx.letterSpacing = `${config.letterSpacing * scale}px`;
+      
+      if (config.useGradientText) {
+        const stops = GRADIENTS[config.gradientText].stops;
+        const textWidth = ctx.measureText(config.text).width;
+        const grad = ctx.createLinearGradient(cx - textWidth/2, 0, cx + textWidth/2, 0);
+        stops.forEach((c,i) => grad.addColorStop(i/(stops.length-1), c));
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = config.textColor;
+      }
+      ctx.shadowBlur = 15 * scale;
+      ctx.shadowColor = config.shadowColor;
+      const textY = config.showIcon ? cy + config.iconSize * scale * 0.3 : cy - config.taglineSize * scale * 0.5;
+      ctx.fillText(config.text, cx, textY);
+      ctx.restore();
+
+      // tagline
+      if (config.tagline) {
+        ctx.save();
+        ctx.font = `${config.taglineSize * scale}px "${config.font}"`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.letterSpacing = `${config.taglineSpacing * scale}px`;
+        ctx.fillStyle = config.taglineColor;
+        ctx.globalAlpha = 0.85;
+        ctx.fillText(config.tagline, cx, textY + config.fontSize * scale * 0.7);
+        ctx.restore();
+      }
+    }
+
+    function drawPreview() {
+      draw(canvas, 1);
+    }
+
+    // ----- export 8K -----
+    async function exportLogo() {
+      if (exporting) return;
+      exporting = true;
+      exportBtn.innerHTML = '<span class="inline-block w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></span> RENDERING 8K...';
+      await new Promise(r => setTimeout(r, 50));
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = 8192;
+      offCanvas.height = 8192;
+      draw(offCanvas, 8192/800);
+      offCanvas.toBlob(blob => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `demons-logo-${config.text.toLowerCase().replace(/\s+/g,'-')}.png`;
+        a.click();
+        URL.revokeObjectURL(url);
+        exporting = false;
+        exportBtn.innerHTML = '↓ EXPORT 8K PNG';
+      }, 'image/png');
+    }
+
+    // ----- dynamic controls rendering -----
+    function renderControls() {
+      const labelCls = "block text-[#888] text-xs font-medium mb-1 uppercase tracking-widest";
+      const inputCls = "w-full bg-[#1a1a1a] border border-[#333] text-white rounded px-3 py-2 text-sm focus:outline-none focus:border-[#ffd200] transition-colors";
+
+      let html = '';
+
+      if (activeTab === 'text') {
+        html = `
+          <div><label class="${labelCls}">Logo Text</label><input class="${inputCls}" id="c_text" value="${config.text}" maxlength="20"></div>
+          <div><label class="${labelCls}">Tagline</label><input class="${inputCls}" id="c_tagline" value="${config.tagline}" maxlength="40"></div>
+          <div><label class="${labelCls}">Icon / Symbol</label>
+            <div class="flex gap-2"><input class="${inputCls}" id="c_icon" value="${config.icon}" maxlength="2">
+            <button id="toggleIconBtn" class="px-3 rounded text-xs border ${config.showIcon ? 'border-[#ffd200] text-[#ffd200]' : 'border-[#333] text-[#555]'}">${config.showIcon ? 'ON' : 'OFF'}</button></div>
+            <div class="flex gap-2 mt-2 flex-wrap">${["✦","⬡","◆","★","⚡","🔥","👁","∞","Ω","✿"].map(ic => `<button class="icon-opt w-8 h-8 bg-[#1a1a1a] border border-[#333] rounded hover:border-[#ffd200] text-base" data-icon="${ic}">${ic}</button>`).join('')}</div>
+          </div>
+          <div><label class="${labelCls}">Font</label><select class="${inputCls}" id="c_font">${FONTS.map(f => `<option ${config.font===f?'selected':''}>${f}</option>`).join('')}</select></div>
+          <div><label class="${labelCls}">Font Size: ${config.fontSize}px</label><input type="range" min="40" max="200" id="c_fontSize" value="${config.fontSize}" class="w-full accent-[#ffd200]"></div>
+          <div><label class="${labelCls}">Letter Spacing: ${config.letterSpacing}px</label><input type="range" min="0" max="50" id="c_letterSpacing" value="${config.letterSpacing}" class="w-full accent-[#ffd200]"></div>
+          <div><label class="${labelCls}">Tagline Size: ${config.taglineSize}px</label><input type="range" min="12" max="80" id="c_taglineSize" value="${config.taglineSize}" class="w-full accent-[#ffd200]"></div>
+        `;
+      } else if (activeTab === 'shape') {
+        html = `
+          <div><label class="${labelCls}">Shape</label><div class="grid grid-cols-4 gap-2">${SHAPES.map(sh => `<button class="shape-opt py-2 rounded text-xs capitalize border ${config.shape===sh ? 'border-[#ffd200] text-[#ffd200] bg-[#1a1500]' : 'border-[#333] text-[#666] hover:border-[#555]'}" data-shape="${sh}">${sh}</button>`).join('')}</div></div>
+          <div><label class="${labelCls}">Stroke Width: ${config.strokeWidth}px</label><input type="range" min="0" max="20" id="c_strokeWidth" value="${config.strokeWidth}" class="w-full accent-[#ffd200]"></div>
+          <div><label class="${labelCls}">Stroke Color</label><div class="flex gap-2 items-center"><input type="color" id="c_strokeColor" value="${config.strokeColor}" class="w-10 h-10 rounded"><span class="text-[#666] text-sm">${config.strokeColor}</span></div></div>
+        `;
+      } else if (activeTab === 'colors') {
+        html = `
+          <div><label class="${labelCls}">Background</label><div class="flex gap-2 items-center mb-2"><input type="color" id="c_bgColor" value="${config.bgColor}" class="w-10 h-10 rounded"><button id="toggleGradientBg" class="px-3 py-1 rounded text-xs border ${config.useGradientBg ? 'border-[#ffd200] text-[#ffd200]' : 'border-[#333] text-[#555]'}">Gradient</button></div>${config.useGradientBg ? renderGradientPickers('gradientBg', config.gradientBg) : ''}</div>
+          <div><label class="${labelCls}">Text Color</label><div class="flex gap-2 items-center mb-2"><input type="color" id="c_textColor" value="${config.textColor}" class="w-10 h-10 rounded"><button id="toggleGradientText" class="px-3 py-1 rounded text-xs border ${config.useGradientText ? 'border-[#ffd200] text-[#ffd200]' : 'border-[#333] text-[#555]'}">Gradient</button></div>${config.useGradientText ? renderGradientPickers('gradientText', config.gradientText) : ''}</div>
+          <div><label class="${labelCls}">Tagline Color</label><input type="color" id="c_taglineColor" value="${config.taglineColor}" class="w-10 h-10 rounded"></div>
+          <div><label class="${labelCls}">Shape Fill</label><div class="flex gap-2 items-center mb-2"><input type="color" id="c_shapeColor" value="${config.shapeColor}" class="w-10 h-10 rounded"><button id="toggleGradientShape" class="px-3 py-1 rounded text-xs border ${config.useGradientShape ? 'border-[#ffd200] text-[#ffd200]' : 'border-[#333] text-[#555]'}">Gradient</button></div>${config.useGradientShape ? renderGradientPickers('gradientShape', config.gradientShape) : ''}</div>
+        `;
+      } else { // effects
+        html = `
+          <div><label class="${labelCls}">Glow Blur: ${config.shadowBlur}px</label><input type="range" min="0" max="120" id="c_shadowBlur" value="${config.shadowBlur}" class="w-full accent-[#ffd200]"></div>
+          <div><label class="${labelCls}">Glow Color</label><input type="color" id="c_shadowColor" value="${config.shadowColor.slice(0,7)}" class="w-10 h-10 rounded"></div>
+          <div><label class="${labelCls}">Icon Size: ${config.iconSize}px</label><input type="range" min="20" max="200" id="c_iconSize" value="${config.iconSize}" class="w-full accent-[#ffd200]"></div>
+          <div><label class="${labelCls}">Tagline Spacing: ${config.taglineSpacing}px</label><input type="range" min="0" max="30" id="c_taglineSpacing" value="${config.taglineSpacing}" class="w-full accent-[#ffd200]"></div>
+        `;
+      }
+
+      panelContainer.innerHTML = html;
+      attachControlEvents();
+    }
+
+    function renderGradientPickers(key, activeIdx) {
+      return `<div class="grid grid-cols-4 gap-2 mt-1">${GRADIENTS.map((g,i) => `<button data-gradient-key="${key}" data-index="${i}" style="background: linear-gradient(135deg, ${g.stops.join(', ')})" class="h-8 rounded text-[9px] font-bold text-white/80 border-2 transition-all ${activeIdx===i ? 'border-white scale-105' : 'border-transparent'}"></button>`).join('')}</div>`;
+    }
+
+    // attach listeners to dynamic inputs
+    function attachControlEvents() {
+      // text fields
+      document.getElementById('c_text')?.addEventListener('input', e => updateConfig('text', e.target.value));
+      document.getElementById('c_tagline')?.addEventListener('input', e => updateConfig('tagline', e.target.value));
+      document.getElementById('c_icon')?.addEventListener('input', e => updateConfig('icon', e.target.value));
+      document.getElementById('toggleIconBtn')?.addEventListener('click', () => updateConfig('showIcon', !config.showIcon));
+      document.querySelectorAll('.icon-opt').forEach(btn => btn.addEventListener('click', e => updateConfig('icon', e.target.dataset.icon)));
+      document.getElementById('c_font')?.addEventListener('change', e => updateConfig('font', e.target.value));
+      document.getElementById('c_fontSize')?.addEventListener('input', e => updateConfig('fontSize', parseInt(e.target.value)));
+      document.getElementById('c_letterSpacing')?.addEventListener('input', e => updateConfig('letterSpacing', parseInt(e.target.value)));
+      document.getElementById('c_taglineSize')?.addEventListener('input', e => updateConfig('taglineSize', parseInt(e.target.value)));
+
+      // shape
+      document.querySelectorAll('.shape-opt').forEach(btn => btn.addEventListener('click', e => updateConfig('shape', e.target.dataset.shape)));
+      document.getElementById('c_strokeWidth')?.addEventListener('input', e => updateConfig('strokeWidth', parseInt(e.target.value)));
+      document.getElementById('c_strokeColor')?.addEventListener('input', e => updateConfig('strokeColor', e.target.value));
+
+      // colors
+      document.getElementById('c_bgColor')?.addEventListener('input', e => updateConfig('bgColor', e.target.value));
+      document.getElementById('toggleGradientBg')?.addEventListener('click', () => updateConfig('useGradientBg', !config.useGradientBg));
+      document.getElementById('c_textColor')?.addEventListener('input', e => updateConfig('textColor', e.target.value));
+      document.getElementById('toggleGradientText')?.addEventListener('click', () => updateConfig('useGradientText', !config.useGradientText));
+      document.getElementById('c_taglineColor')?.addEventListener('input', e => updateConfig('taglineColor', e.target.value));
+      document.getElementById('c_shapeColor')?.addEventListener('input', e => updateConfig('shapeColor', e.target.value));
+      document.getElementById('toggleGradientShape')?.addEventListener('click', () => updateConfig('useGradientShape', !config.useGradientShape));
+
+      // effects
+      document.getElementById('c_shadowBlur')?.addEventListener('input', e => updateConfig('shadowBlur', parseInt(e.target.value)));
+      document.getElementById('c_shadowColor')?.addEventListener('input', e => updateConfig('shadowColor', e.target.value + '88'));
+      document.getElementById('c_iconSize')?.addEventListener('input', e => updateConfig('iconSize', parseInt(e.target.value)));
+      document.getElementById('c_taglineSpacing')?.addEventListener('input', e => updateConfig('taglineSpacing', parseInt(e.target.value)));
+
+      // gradient pickers (dynamic)
+      document.querySelectorAll('[data-gradient-key]').forEach(btn => {
+        btn.addEventListener('click', e => {
+          const key = e.target.dataset.gradientKey;
+          const idx = parseInt(e.target.dataset.index);
+          updateConfig(key, idx);
+        });
+      });
+    }
+
+    // tabs switching
+    tabButtons.forEach(btn => {
+      btn.addEventListener('click', e => {
+        tabButtons.forEach(b => {
+          b.classList.remove('text-[#ffd200]', 'border-b-2', 'border-[#ffd200]');
+          b.classList.add('text-[#555]');
+        });
+        btn.classList.add('text-[#ffd200]', 'border-b-2', 'border-[#ffd200]');
+        activeTab = btn.dataset.tab;
+        renderControls();
+      });
+    });
+
+    exportBtn.addEventListener('click', exportLogo);
+
+    // initial render
+    drawPreview();
+    renderControls();
+
+    // ensure color squares update after gradient toggles etc (redraw on any config)
+    // we call drawPreview inside updateConfig already
+  })();
+</script>
+</body>
+</html>
